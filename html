@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI Doodle Identifier</title>
+
+    <!-- p5.js -->
+    <script src="https://cdn.jsdelivr.net/npm/p5@1.11.1/lib/p5.min.js"></script>
+
+    <!-- ml5.js -->
+    <script src="https://unpkg.com/ml5@0.12.2/dist/ml5.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+
+            background: linear-gradient(
+                135deg,
+                #4f46e5,
+                #7c3aed,
+                #db2777,
+                #2563eb
+            );
+
+            background-size: 400% 400%;
+            animation: gradientShift 15s ease infinite;
+
+            color: #17171c;
+        }
+
+        @keyframes gradientShift {
+            0% {
+                background-position: 0% 50%;
+            }
+
+            50% {
+                background-position: 100% 50%;
+            }
+
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        .app {
+            width: 90%;
+            max-width: 650px;
+            margin: 50px auto;
+            text-align: center;
+        }
+
+        h1 {
+            color: white;
+            font-size: 42px;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: white;
+            font-size: 17px;
+            margin-bottom: 25px;
+        }
+
+        #status {
+            background: white;
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+
+        #canvas-container {
+            display: flex;
+            justify-content: center;
+            background: white;
+            padding: 10px;
+            border-radius: 20px;
+
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        canvas {
+            max-width: 100%;
+            height: auto !important;
+            border-radius: 12px;
+            cursor: crosshair;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 15px;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px;
+
+            border: none;
+            border-radius: 12px;
+
+            font-size: 16px;
+            font-weight: bold;
+
+            cursor: pointer;
+        }
+
+        #identify {
+            background: #00c853;
+            color: white;
+        }
+
+        #identify:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #clear {
+            background: white;
+            color: #222;
+        }
+
+        .result {
+            margin-top: 15px;
+            background: white;
+            padding: 25px;
+            border-radius: 20px;
+        }
+
+        .result h2 {
+            margin: 0;
+            color: #4f46e5;
+            font-size: 28px;
+        }
+
+        #confidence {
+            color: #777;
+            margin-bottom: 0;
+        }
+
+        @media (max-width: 600px) {
+            .app {
+                width: 95%;
+                margin-top: 25px;
+            }
+
+            h1 {
+                font-size: 32px;
+            }
+
+            .buttons {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="app">
+
+        <h1> AI Doodle Identifier</h1>
+
+        <p class="subtitle">
+            Draw something and let AI guess it!
+        </p>
+
+        <div id="status">
+             Loading AI...
+        </div>
+
+        <div id="canvas-container"></div>
+
+        <div class="buttons">
+
+            <button id="identify" onclick="identifyDoodle()" disabled>
+                 Identify
+            </button>
+
+            <button id="clear" onclick="clearCanvas()">
+                 Clear
+            </button>
+
+        </div>
+
+        <div class="result">
+
+            <h2 id="prediction">
+                Draw something!
+            </h2>
+
+            <p id="confidence"></p>
+
+        </div>
+
+    </div>
+
+
+    <script>
+
+        let classifier;
+        let canvas;
+        let ready = false;
+
+
+        // Create drawing canvas
+        function setup() {
+
+            canvas = createCanvas(500, 500);
+
+            canvas.parent("canvas-container");
+
+            background(255);
+
+            stroke(0);
+            strokeWeight(12);
+            strokeCap(ROUND);
+
+
+            // Load DoodleNet AI
+            classifier = ml5.imageClassifier(
+                "DoodleNet",
+                modelReady
+            );
+        }
+
+
+        // AI finished loading
+        function modelReady() {
+
+            ready = true;
+
+            document.getElementById("status").innerText =
+                "✅ AI Ready! Draw something.";
+
+            document.getElementById("identify").disabled =
+                false;
+        }
+
+
+        // Draw with mouse
+        function draw() {
+
+            if (mouseIsPressed) {
+
+                line(
+                    pmouseX,
+                    pmouseY,
+                    mouseX,
+                    mouseY
+                );
+            }
+        }
+
+
+        // Identify drawing
+        function identifyDoodle() {
+
+            if (!ready) {
+                return;
+            }
+
+            document.getElementById("prediction").innerText =
+                "🤔 Thinking...";
+
+            document.getElementById("confidence").innerText =
+                "";
+
+            classifier.classify(
+                canvas,
+                showResult
+            );
+        }
+
+
+        // Show AI result
+        function showResult(error, results) {
+
+            if (error) {
+
+                console.error(error);
+
+                document.getElementById("prediction").innerText =
+                    "❌ Something went wrong.";
+
+                return;
+            }
+
+            const result = results[0];
+
+            const name = result.label
+                .replace(/_/g, " ");
+
+            const confidence =
+                (result.confidence * 100).toFixed(1);
+
+
+            document.getElementById("prediction").innerText =
+                "I think it's a " + name + "!";
+
+            document.getElementById("confidence").innerText =
+                confidence + "% confidence";
+        }
+
+
+        // Clear drawing
+        function clearCanvas() {
+
+            background(255);
+
+            document.getElementById("prediction").innerText =
+                "Draw something!";
+
+            document.getElementById("confidence").innerText =
+                "";
+        }
+
+    </script>
+
+</body>
+
+</html>
